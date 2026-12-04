@@ -1,6 +1,4 @@
-"""
-Functions to convert data from one format to another
-"""
+"""Functions to convert data from one format to another"""
 
 import logging
 from pathlib import Path
@@ -43,9 +41,7 @@ def trades_dict_to_list(trades: list[dict]) -> TradeList:
 
 
 def trades_convert_types(trades: DataFrame) -> DataFrame:
-    """
-    Convert Trades dtypes and add 'date' column
-    """
+    """Convert Trades dtypes and add 'date' column"""
     trades = trades.astype(TRADES_DTYPES)
     trades["date"] = to_datetime(trades["timestamp"], unit="ms", utc=True).dt.as_unit("ms")
     return trades
@@ -81,8 +77,9 @@ def trades_to_ohlcv(trades: DataFrame, timeframe: str) -> DataFrame:
         raise ValueError("Trade-list empty.")
     df = trades.set_index("date", drop=True)
     resample_interval = timeframe_to_resample_freq(timeframe)
-    df_new = df["price"].resample(resample_interval).ohlc()
-    df_new["volume"] = df["amount"].resample(resample_interval).sum()
+    # Label candles by their open date - weekly frequencies default to right-labeled bins.
+    df_new = df["price"].resample(resample_interval, label="left", closed="left").ohlc()
+    df_new["volume"] = df["amount"].resample(resample_interval, label="left", closed="left").sum()
     df_new["date"] = df_new.index
     # Drop 0 volume rows
     df_new = df_new.dropna()
@@ -99,9 +96,7 @@ def convert_trades_to_ohlcv(
     data_format_trades: str,
     candle_type: CandleType,
 ) -> None:
-    """
-    Convert stored trades data to ohlcv data
-    """
+    """Convert stored trades data to ohlcv data"""
     from freqtrade.data.history import get_datahandler
 
     data_handler_trades = get_datahandler(datadir, data_format=data_format_trades)

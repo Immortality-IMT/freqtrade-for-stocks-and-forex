@@ -28,9 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 class BaseParameter(ABC):
-    """
-    Defines a parameter that can be optimized by hyperopt.
-    """
+    """Defines a parameter that can be optimized by hyperopt."""
 
     space: str | None
     default: Any
@@ -108,9 +106,7 @@ class BaseParameter(ABC):
 
     @abstractmethod
     def get_space(self, name: str) -> Union["Integer", "Real", "SKDecimal", "Categorical"]:
-        """
-        Get-space - will be used by Hyperopt to get the hyperopt Space
-        """
+        """Get-space - will be used by Hyperopt to get the hyperopt Space"""
 
     def can_optimize(self):
         return (
@@ -325,9 +321,11 @@ class DecimalParameter(NumericParameter):
         calculating 100ds of indicators.
         """
         if self.can_optimize():
-            low = int(self.low * pow(10, self.decimals))
-            high = int(self.high * pow(10, self.decimals)) + 1
-            return [round(n * pow(0.1, self.decimals), self.decimals) for n in range(low, high)]
+            # Rounding must align to SKDecimal's precision
+            factor = 10**self.decimals
+            low = round(round(self.low, self.decimals) * factor)
+            high = round(round(self.high, self.decimals) * factor)
+            return [round(n / factor, self.decimals) for n in range(low, high + 1)]
         else:
             return [self.value]
 

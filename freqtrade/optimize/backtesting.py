@@ -1,8 +1,6 @@
 # pragma pylint: disable=missing-docstring, W0212, too-many-arguments
 
-"""
-This module contains the backtesting logic
-"""
+"""This module contains the backtesting logic"""
 
 from __future__ import annotations
 
@@ -334,9 +332,7 @@ class Backtesting:
         self.progress.update(self._progress_task, advance=advance)
 
     def _set_strategy(self, strategy: IStrategy):
-        """
-        Load strategy into backtesting
-        """
+        """Load strategy into backtesting"""
         self.strategy: IStrategy = strategy
         strategy.dp = self.dataprovider
         # Attach Wallets to Strategy baseclass
@@ -397,9 +393,7 @@ class Backtesting:
         return data, self.timerange
 
     def _load_bt_data_detail(self) -> None:
-        """
-        Loads backtest detail data (smaller timeframe) if necessary.
-        """
+        """Loads backtest detail data (smaller timeframe) if necessary."""
         if self.timeframe_detail:
             self.detail_data = history.load_data(
                 datadir=self.config["datadir"],
@@ -484,9 +478,7 @@ class Backtesting:
         disable_database_use(self.timeframe)
 
     def reset_backtest(self, enable_protections: bool = False):
-        """
-        Backtesting setup method - called once for every call to "backtest()".
-        """
+        """Backtesting setup method - called once for every call to "backtest()"."""
         self.disable_database_use()
         PairLocks.reset_locks()
         Trade.reset_trades()
@@ -579,9 +571,7 @@ class Backtesting:
         exit_: ExitCheckTuple,
         trade_dur: int,
     ) -> float:
-        """
-        Get close rate for backtesting result
-        """
+        """Get close rate for backtesting result"""
         # Special handling if high or low hit STOP_LOSS or ROI
         if exit_.exit_type in (
             ExitType.STOP_LOSS,
@@ -840,9 +830,7 @@ class Backtesting:
     def _process_exit_order(
         self, order: Order, trade: LocalTrade, current_time: datetime, row: tuple, pair: str
     ):
-        """
-        Takes an exit order and processes it, potentially closing the trade.
-        """
+        """Takes an exit order and processes it, potentially closing the trade."""
         if self._try_close_open_order(order, trade, current_time, row):
             sub_trade = order.safe_amount_after_fee != trade.amount
             if sub_trade:
@@ -1009,9 +997,7 @@ class Backtesting:
         return None
 
     def _run_funding_fees(self, trade: LocalTrade, current_time: datetime, force: bool = False):
-        """
-        Calculate funding fees if necessary and add them to the trade.
-        """
+        """Calculate funding fees if necessary and add them to the trade."""
         if self.trading_mode == TradingMode.FUTURES and (
             force or (current_time.timestamp() % self.funding_fee_timeframe_secs) == 0
         ):
@@ -1282,9 +1268,7 @@ class Backtesting:
     def handle_left_open(
         self, open_trades: dict[str, list[LocalTrade]], data: dict[str, list[tuple]]
     ) -> None:
-        """
-        Handling of left open trades at the end of backtesting
-        """
+        """Handling of left open trades at the end of backtesting"""
         for pair, pair_trades in open_trades.items():
             for trade in list(pair_trades):
                 if (
@@ -1349,9 +1333,7 @@ class Backtesting:
         return False
 
     def cancel_open_orders(self, trade: LocalTrade, current_time: datetime):
-        """
-        Cancel all open orders for the given trade.
-        """
+        """Cancel all open orders for the given trade."""
         for order in [o for o in trade.orders if o.ft_is_open]:
             if order.side == trade.entry_side:
                 self.canceled_entry_orders += 1
@@ -1363,9 +1345,7 @@ class Backtesting:
     def handle_similar_order(
         self, trade: LocalTrade, price: float, amount: float, side: str, current_time: datetime
     ) -> bool:
-        """
-        Handle similar order for the given trade.
-        """
+        """Handle similar order for the given trade."""
         if trade.has_open_orders:
             oo = trade.select_order(side, True)
             if oo and (price == oo.price) and (side == oo.side) and (amount == oo.amount):
@@ -1510,9 +1490,7 @@ class Backtesting:
         return row_index
 
     def _collate_rejected(self, pair, row):
-        """
-        Temporarily store rejected signal information for downstream use in backtesting_analysis
-        """
+        """Temporarily store rejected signal info for downstream use in backtesting_analysis"""
         # It could be fun to enable hyperopt mode to write
         # a loss function to reduce rejected signals
         if self.config.get("export", "none") == "signals" and self._is_backtest_runmode:
@@ -1583,9 +1561,7 @@ class Backtesting:
         return None
 
     def get_detail_data(self, pair: str, row: tuple) -> list[tuple] | None:
-        """
-        Spread into detail data
-        """
+        """Spread into detail data"""
         current_detail_time: datetime = row[DATE_IDX]
         exit_candle_end = current_detail_time + self.timeframe_td
         detail_data = self.detail_data[pair]
@@ -1701,7 +1677,7 @@ class Backtesting:
                     )
                     trade_dir = self.check_for_trade_entry(row)
                     pair_tradedir_cache[pair] = trade_dir
-                    self._capture_wallet(current_time, pair.split("/")[0], row[OPEN_IDX])
+                    self._capture_pair(current_time, pair, row[OPEN_IDX])
 
                 else:
                     # Detail candle - from cache.
@@ -1756,13 +1732,26 @@ class Backtesting:
             self._increment_progress()
 
     def _capture_wallet(self, current_time: datetime, currency: str, price: float) -> None:
-        """
-        Capture the current wallet state.
-        """
+        """Capture the current wallet state."""
         if not self._is_backtest_runmode:
             return
         if total := self.wallets.get_total(currency):
             self.wallet_captures.append((current_time, currency, price, total))
+
+    def _capture_pair(self, current_time: datetime, pair: str, rate: float) -> None:
+        """
+        Capture the value held in this pair.
+        Spot: the base currency balance.
+        Futures: the unrealized profit of open positions. The stake currency capture only contains
+        the collateral at entry value, we need to capture the unrealized profit separately.
+        """
+        if not self._is_backtest_runmode:
+            return
+        if self.trading_mode != TradingMode.FUTURES:
+            self._capture_wallet(current_time, pair.split("/")[0], rate)
+            return
+        if upnl := sum(t.calc_profit(rate) for t in LocalTrade.bt_trades_open_pp[pair]):
+            self.wallet_captures.append((current_time, pair, 1, upnl))
 
     def backtest(
         self, processed: dict, start_date: datetime, end_date: datetime
@@ -1865,6 +1854,7 @@ class Backtesting:
                 "run_id": self.run_ids.get(strategy_name, ""),
                 "backtest_start_time": int(backtest_start_time.timestamp()),
                 "backtest_end_time": int(backtest_end_time.timestamp()),
+                "config": deepcopy(results["config"]),
             }
         )
         self.all_bt_content[strategy_name] = results
@@ -1908,9 +1898,7 @@ class Backtesting:
             )
 
     def start(self) -> None:
-        """
-        Run backtesting end-to-end
-        """
+        """Run backtesting end-to-end"""
         data: dict[str, DataFrame] = {}
 
         # Render the live progress bars for the duration of the run. The context must stop

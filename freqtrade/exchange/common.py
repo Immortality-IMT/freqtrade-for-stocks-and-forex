@@ -14,9 +14,7 @@ __logging_mixin = None
 
 
 def _reset_logging_mixin():
-    """
-    Reset global logging mixin - used in tests only.
-    """
+    """Reset global logging mixin - used in tests only."""
     global __logging_mixin
     __logging_mixin = LoggingMixin(logger)
 
@@ -41,6 +39,10 @@ BAD_EXCHANGES = {
     "kucoinfutures": "Unsupported futures exchange",
     "poloniexfutures": "Unsupported futures exchange",
     "binancecoinm": "Unsupported futures exchange",
+    "interactivebrokers": (
+        "No proper API key support for retail traders, needs auth for every request "
+        "and a side-car java application with login every 24h"
+    ),
 }
 
 MAP_EXCHANGE_CHILDCLASS = {

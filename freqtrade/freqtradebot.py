@@ -1,6 +1,4 @@
-"""
-Freqtrade is the main module of this bot. It contains the FreqtradeBot class.
-"""
+"""Freqtrade is the main module of this bot. It contains the FreqtradeBot class."""
 
 import logging
 import traceback
@@ -494,9 +492,7 @@ class FreqtradeBot(LoggingMixin):
         self.last_process = datetime.now(UTC)
 
     def process_stopped(self) -> None:
-        """
-        Close all orders that were left open
-        """
+        """Close all orders that were left open"""
         if self.config.get("cancel_open_orders_on_exit"):
             self.cancel_all_open_orders()
 
@@ -1140,9 +1136,7 @@ class FreqtradeBot(LoggingMixin):
     # Modify positions / DCA logic and methods
     #
     def process_open_trade_positions(self):
-        """
-        Tries to execute additional buy or sell orders for open trades (positions)
-        """
+        """Tries to execute additional buy or sell orders for open trades (positions)"""
         # Walk through each pair and check if it needs changes
         for trade in Trade.get_open_trades():
             # If there is any open orders, wait for them to finish.
@@ -1256,9 +1250,7 @@ class FreqtradeBot(LoggingMixin):
             )
 
     def _check_depth_of_market(self, pair: str, conf: dict, side: SignalDirection) -> bool:
-        """
-        Checks depth of market before executing an entry
-        """
+        """Checks depth of market before executing an entry"""
         conf_bids_to_ask_delta = conf.get("bids_to_ask_delta", 0)
         logger.info(f"Checking depth of market for {pair} ...")
         order_book = self.exchange.fetch_l2_order_book(pair, 1000)
@@ -1620,9 +1612,7 @@ class FreqtradeBot(LoggingMixin):
         fill: bool = False,
         sub_trade: bool = False,
     ) -> None:
-        """
-        Sends rpc notification when an entry order occurred.
-        """
+        """Sends rpc notification when an entry order occurred."""
         open_rate = order.safe_price
 
         if open_rate is None:
@@ -1669,9 +1659,7 @@ class FreqtradeBot(LoggingMixin):
     def _notify_enter_cancel(
         self, trade: Trade, order_type: str, reason: str, sub_trade: bool = False
     ) -> None:
-        """
-        Sends rpc notification when an entry order cancel occurred.
-        """
+        """Sends rpc notification when an entry order cancel occurred."""
         current_rate = self.exchange.get_rate(
             trade.pair, side="entry", is_short=trade.is_short, refresh=False
         )
@@ -1709,9 +1697,7 @@ class FreqtradeBot(LoggingMixin):
     #
 
     def exit_positions(self, trades: list[Trade]) -> int:
-        """
-        Tries to execute exit orders for open trades (positions)
-        """
+        """Tries to execute exit orders for open trades (positions)"""
         trades_closed = 0
         for trade in trades:
             if (
@@ -1794,9 +1780,7 @@ class FreqtradeBot(LoggingMixin):
     def _check_and_execute_exit(
         self, trade: Trade, exit_rate: float, enter: bool, exit_: bool, exit_tag: str | None
     ) -> bool:
-        """
-        Check and execute trade exit
-        """
+        """Check and execute trade exit"""
         exits: list[ExitCheckTuple] = self.strategy.should_exit(
             trade,
             exit_rate,
@@ -2635,9 +2619,7 @@ class FreqtradeBot(LoggingMixin):
         sub_trade: bool = False,
         order: Order | None = None,
     ) -> None:
-        """
-        Sends rpc notification when a sell occurred.
-        """
+        """Sends rpc notification when a sell occurred."""
         # Use cached rates here - it was updated seconds ago.
         current_rate = (
             self.exchange.get_rate(trade.pair, side="exit", is_short=trade.is_short, refresh=False)
@@ -2696,9 +2678,7 @@ class FreqtradeBot(LoggingMixin):
     def _notify_exit_cancel(
         self, trade: Trade, order_type: str, reason: str, order_id: str, sub_trade: bool = False
     ) -> None:
-        """
-        Sends rpc notification when a sell cancel occurred.
-        """
+        """Sends rpc notification when a sell cancel occurred."""
         if trade.exit_order_status == reason:
             return
         else:

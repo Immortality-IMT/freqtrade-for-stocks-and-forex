@@ -1358,6 +1358,7 @@ def test_get_open(fee, is_short, use_db):
     create_mock_trades(fee, is_short, use_db)
     assert len(Trade.get_open_trades()) == 4
     assert Trade.get_open_trade_count() == 4
+    assert Trade.get_trade_count() == 6
 
     Trade.use_db = True
 
@@ -1371,6 +1372,7 @@ def test_get_open_lev(fee, use_db):
     create_mock_trades_with_leverage(fee, use_db)
     assert len(Trade.get_open_trades()) == 5
     assert Trade.get_open_trade_count() == 5
+    assert Trade.get_trade_count() == 8
 
     Trade.use_db = True
 
@@ -2281,9 +2283,7 @@ def test_select_order_only_filled_reversed_iteration(fee):
 
 @pytest.mark.usefixtures("init_persistence")
 def test_select_order_only_filled_false_ignores_status(fee):
-    """
-    Test that when only_filled=False, status and filled amount don't matter.
-    """
+    """Test that when only_filled=False, status and filled amount don't matter."""
     create_mock_trades(fee, False)
     trades = Trade.get_trades().all()
     trade = trades[1]
@@ -3110,9 +3110,7 @@ def test_recalc_trade_from_orders_dca(data) -> None:
 )
 @pytest.mark.usefixtures("init_persistence")
 def test_close_rate_for_roi(fee, is_short, lev, trading_mode):
-    """
-    Ensure calc_close_rate_for_roi is consistent with calc_profit_ratio.
-    """
+    """Ensure calc_close_rate_for_roi is consistent with calc_profit_ratio."""
     open_dt = datetime.fromisoformat("2022-01-01 00:00:00")
     trade_duration = timedelta(days=10)
     trade = Trade(

@@ -417,9 +417,7 @@ class FreqaiDataKitchen:
     def get_predictions_to_append(
         self, predictions: DataFrame, do_predict: npt.ArrayLike, dataframe_backtest: DataFrame
     ) -> DataFrame:
-        """
-        Get backtest prediction from current backtest period
-        """
+        """Get backtest prediction from current backtest period"""
 
         # Build dict first and construct DataFrame once to avoid
         # column-by-column assignment which causes DataFrame fragmentation
@@ -453,9 +451,7 @@ class FreqaiDataKitchen:
         return merged_df
 
     def append_predictions(self, append_df: DataFrame) -> None:
-        """
-        Append backtest prediction from current backtest period to all previous periods
-        """
+        """Append backtest prediction from current backtest period to all previous periods"""
 
         if self.full_df.empty:
             self.full_df = append_df
@@ -869,9 +865,7 @@ class FreqaiDataKitchen:
         return dataframe
 
     def fit_labels(self) -> None:
-        """
-        Fit the labels with a gaussian distribution
-        """
+        """Fit the labels with a gaussian distribution"""
         import scipy as spy
 
         self.data["labels_mean"], self.data["labels_std"] = {}, {}
@@ -919,9 +913,7 @@ class FreqaiDataKitchen:
         append_df.to_feather(self.backtesting_results_path)
 
     def get_backtesting_prediction(self) -> DataFrame:
-        """
-        Get prediction dataframe from feather file format
-        """
+        """Get prediction dataframe from feather file format"""
         append_df = pd.read_feather(self.backtesting_results_path)
         return append_df
 
@@ -958,16 +950,18 @@ class FreqaiDataKitchen:
             logger.info(f"Could not find backtesting prediction file at {path_to_predictionfile}")
             return False
 
-    def get_full_models_path(self, config: Config) -> Path:
+    @staticmethod
+    def get_full_models_path(config: Config) -> Path:
         """
         Returns default FreqAI model path
         :param config: Configuration dictionary
+        :raises: OperationalException if the identifier resolves outside of the models directory
         """
         freqai_config: dict[str, Any] = config["freqai"]
         identifier = str(freqai_config.get("identifier"))
         models_dir = Path(config["user_data_dir"] / "models")
         full_path = models_dir / identifier
-        if not is_path_in_dir(full_path, models_dir):
+        if not is_path_in_dir(full_path, models_dir) or full_path.resolve() == models_dir.resolve():
             raise OperationalException(
                 f"Invalid freqai identifier '{identifier}' - it must stay within {models_dir}."
             )
@@ -1010,9 +1004,7 @@ class FreqaiDataKitchen:
 
     # deprecated functions
     def normalize_data(self, data_dictionary: dict) -> dict[Any, Any]:
-        """
-        Deprecation warning, migration assistance
-        """
+        """Deprecation warning, migration assistance"""
         logger.warning(
             f"Your custom IFreqaiModel relies on the deprecated"
             " data pipeline. Please update your model to use the new data pipeline."
@@ -1025,9 +1017,7 @@ class FreqaiDataKitchen:
         return data_dictionary
 
     def denormalize_labels_from_metadata(self, df: DataFrame) -> DataFrame:
-        """
-        Deprecation warning, migration assistance
-        """
+        """Deprecation warning, migration assistance"""
         logger.warning(
             f"Your custom IFreqaiModel relies on the deprecated"
             " data pipeline. Please update your model to use the new data pipeline."

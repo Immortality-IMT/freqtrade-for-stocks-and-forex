@@ -1,6 +1,4 @@
-"""
-Unit test file for rpc/api_server.py
-"""
+"""Unit test file for rpc/api_server.py"""
 
 import asyncio
 import logging
@@ -352,9 +350,7 @@ def test_api_stop_workflow(botclient):
 
 
 def test_api__init__(default_conf, mocker):
-    """
-    Test __init__() method
-    """
+    """Test __init__() method"""
     default_conf.update(
         {
             "api_server": {
@@ -3445,6 +3441,16 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
         result = rc.json()
         assert log_has_re("Reusing result of previous backtest.*", caplog)
 
+        # Changed startup_candle_count must recreate the backtesting instance (and reload data)
+        bt_instance = ApiBG.bt["bt"]
+        assert bt_instance.required_startup == 20
+        ftbot.config["startup_candle_count"] = 30
+        rc = client_post(client, f"{BASE_URI}/backtest", data=data)
+        assert_response(rc)
+        assert ApiBG.bt["bt"] is not bt_instance
+        assert ApiBG.bt["bt"].required_startup == 30
+        del ftbot.config["startup_candle_count"]
+
         data["stake_amount"] = 101
 
         mocker.patch(
@@ -3506,6 +3512,47 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
         data["strategy"] = "xx:cHJpbnQoImhlbGxvIHdvcmxkIik="
         rc = client_post(client, f"{BASE_URI}/backtest", data=data)
         assert_response(rc, 422)
+    finally:
+        Backtesting.cleanup()
+
+
+def test_api_backtesting_config_per_strategy(botclient, mocker, fee, tmp_path):
+    # A later request reusing the backtesting instance must not alter prior results' config
+    try:
+        ftbot, client = botclient
+        mocker.patch(f"{EXMS}.get_fee", fee)
+        ftbot.config["runmode"] = RunMode.WEBSERVER
+        ftbot.config["user_data_dir"] = tmp_path
+        data = {
+            "strategy": CURRENT_TEST_STRATEGY,
+            "timeframe": "5m",
+            "timerange": "20180110-20180111",
+            "enable_protections": False,
+            "backtest_cache": "none",
+        }
+        rc = client_post(client, f"{BASE_URI}/backtest", data=data)
+        assert_response(rc)
+        bt_instance = ApiBG.bt["bt"]
+
+        ftbot.config["stoploss"] = -0.5
+        ftbot.config["minimal_roi"] = {"0": 0.1}
+        data["strategy"] = "StrategyTestV3CustomEntryPrice"
+        rc = client_post(client, f"{BASE_URI}/backtest", data=data)
+        assert_response(rc)
+        assert ApiBG.bt["bt"] is bt_instance
+        # Config of the retained instance must not contain leftovers from the first request
+        assert bt_instance.config["minimal_roi"] == {"0": 0.1}
+        assert bt_instance.config["dry_run"] is True
+
+        result = client_get(client, f"{BASE_URI}/backtest").json()["backtest_result"]
+        first = result["strategy"][CURRENT_TEST_STRATEGY]
+        assert first["stoploss"] == -0.10
+        assert first["minimal_roi"] == {"40": 0.0, "30": 0.01, "20": 0.02, "0": 0.04}
+        second = result["strategy"]["StrategyTestV3CustomEntryPrice"]
+        assert second["stoploss"] == -0.5
+        assert second["minimal_roi"] == {"0": 0.1}
+        # Reset backtesting to avoid leakage into other tests
+        assert_response(client_delete(client, f"{BASE_URI}/backtest"))
     finally:
         Backtesting.cleanup()
 
