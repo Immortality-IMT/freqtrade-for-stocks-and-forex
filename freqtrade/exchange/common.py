@@ -66,7 +66,7 @@ SUPPORTED_EXCHANGES = [
     "krakenfutures",
     "okx",
     "alpacastocks",
-    "interactivebrokers",
+    "interactivebrokersforex",
     "immortality",
     "myokx",
 ]

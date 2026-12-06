@@ -31,7 +31,7 @@
         "unit": "minutes"
     },
     "exchange": {
-        "name": "interactivebrokers",
+        "name": "interactivebrokersforex",
         "key": "",
         "secret": "",
         "pair_whitelist": [
