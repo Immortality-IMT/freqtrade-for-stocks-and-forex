@@ -66,6 +66,6 @@ packaging==26.3
 #Alpaca
 alpaca-py
 #InteractiveBrokers
-ib_insync
+ib_insync==3.0
 
 web3
