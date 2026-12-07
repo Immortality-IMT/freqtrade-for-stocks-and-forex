@@ -10,7 +10,7 @@
     "$schema": "https://schema.freqtrade.io/schema.json",
     "max_open_trades": 10,
     "stake_currency": "USD",   //changed line
-    "stake_amount": 1000,
+    "stake_amount": 20000,
     "fiat_display_currency": "USD",
     "dry_run": true,
     "db_url": "sqlite:///tradesv3.forex.dryrun.sqlite",
