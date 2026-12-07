@@ -449,6 +449,8 @@ class Interactivebrokersforex(Foreignexchange):
         self._klines: dict[tuple[str, str, CandleType], pd.DataFrame] = {}
         self._klines_lock = threading.RLock()
         self._closed_refresh_ts: dict[tuple[str, str, CandleType], float] = {}
+        # Epoch-ms before which a pair/timeframe is not re-requested (see refresh_latest_ohlcv).
+        self._refresh_due_ms: dict[tuple[str, str, CandleType], int] = {}
 
         # Rate cache: pair -> (bid, ask, last, monotonic_time).
         self._rate_cache: dict[str, tuple[float, float, float, float]] = {}
@@ -2132,6 +2134,16 @@ class Interactivebrokersforex(Foreignexchange):
                         continue
                     self._closed_refresh_ts[key] = time.monotonic()
 
+                # Freqtrade calls this every few seconds; only hit IBKR when a
+                # new candle is due (or a retry is due), otherwise the
+                # historical pacing limit is exhausted within minutes.
+                now_ms = int(time.time() * 1000)
+                tf_ms = self._timeframe_seconds(timeframe) * 1000
+                if since_ms is None and now_ms < self._refresh_due_ms.get(key, 0):
+                    if existing is not None and have_data:
+                        result[key] = existing.copy()
+                    continue
+
                 if fetch_since is None and existing_last_ms is not None:
                     fetch_since = max(
                         0, existing_last_ms - self._timeframe_seconds(timeframe) * 1000
@@ -2145,6 +2157,7 @@ class Interactivebrokersforex(Foreignexchange):
                     limit=limit,
                 )
                 if df.empty:
+                    self._refresh_due_ms[key] = now_ms + 30_000
                     if existing is not None and have_data:
                         result[key] = existing.copy()
                     continue
@@ -2169,7 +2182,17 @@ class Interactivebrokersforex(Foreignexchange):
                     with self._klines_lock:
                         self._klines[key] = df.copy()
                 result[key] = df.copy()
+
+                # Next fetch: just after the next candle boundary.  If the
+                # newest closed candle has not shown up yet (IBKR lags a few
+                # seconds), retry soon instead of waiting a whole candle.
+                self._refresh_due_ms[key] = (now_ms // tf_ms + 1) * tf_ms + 3_000
+                if is_open and tf_ms < 86_400_000 and not df.empty:
+                    expected_last = (now_ms // tf_ms - 1) * tf_ms
+                    if self._datetime_to_ms(df["date"].iloc[-1]) < expected_last:
+                        self._refresh_due_ms[key] = now_ms + 15_000
             except Exception as exc:
+                self._refresh_due_ms[key] = int(time.time() * 1000) + 30_000
                 logger.warning(
                     "Unable to refresh %s %s candles: %s",
                     key,
