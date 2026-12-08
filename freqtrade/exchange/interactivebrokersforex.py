@@ -52,6 +52,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from datetime import time as dtime
 from decimal import Decimal
+from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -481,6 +482,11 @@ class Interactivebrokersforex(Foreignexchange):
         self.market_data_type = int(exchange_conf.get("ib_market_data_type", 1))
         self.quote_timeout = float(exchange_conf.get("ib_quote_timeout", 6.0))
         self.hist_timeout = float(exchange_conf.get("ib_hist_timeout", 45.0))
+        # FX has no volume.  IBKR reports -1 for MIDPOINT bars, which would be
+        # stored as 0 and make every ``volume > 0`` entry guard (e.g. Freqtrade's
+        # SampleStrategy) block all trades.  Real candles therefore get this
+        # placeholder; candles Freqtrade fills in for gaps/weekends stay 0.
+        self.synthetic_volume = float(exchange_conf.get("ib_synthetic_volume", 1.0))
         if self.dry_run:
             self.port = int(
                 self._first_set(exchange_conf, config, "ib_paper_port", default=None)
@@ -2317,8 +2323,10 @@ class Interactivebrokersforex(Foreignexchange):
         )
 
     @staticmethod
-    def _bars_to_frame(bars: list[Any]) -> pd.DataFrame:
-        """BarData -> DataFrame without ``util.df`` (polars in ib_async 3.x)."""
+    def _bars_to_frame(bars: list[Any], volume_fallback: float = 0.0) -> pd.DataFrame:
+        """BarData -> DataFrame without ``util.df`` (polars in ib_async 3.x).
+
+        ``volume_fallback`` replaces the missing (-1/0) volume of FX bars."""
         nan = float("nan")
         rows = []
         for bar in bars:
@@ -2331,7 +2339,7 @@ class Interactivebrokersforex(Foreignexchange):
                     Interactivebrokersforex._as_float(getattr(bar, "low", None), nan),
                     Interactivebrokersforex._as_float(getattr(bar, "close", None), nan),
                     # MIDPOINT bars carry volume -1 (no volume for FX).
-                    max(0.0, volume),
+                    volume if volume > 0 else volume_fallback,
                 )
             )
         df = pd.DataFrame(rows, columns=["date", "open", "high", "low", "close", "volume"])
@@ -2400,17 +2408,34 @@ class Interactivebrokersforex(Foreignexchange):
 
                 bars = self._request_bars(pair, contract, end_arg, duration, bar_size)
                 requests += 1
+                earliest_ms: int | None = None
                 if bars:
-                    frame = self._bars_to_frame(bars)
+                    frame = self._bars_to_frame(bars, self.synthetic_volume)
                     if not frame.empty:
                         frames.append(frame)
                         collected += len(frame)
-                    empty_run = 0
-                else:
-                    empty_run += 1
+                        earliest_ms = self._datetime_to_ms(frame["date"].min())
 
-                cursor_ms -= span_s * 1000
+                if earliest_ms is None:
+                    empty_run += 1
+                    cursor_ms -= span_s * 1000
+                else:
+                    empty_run = 0
+                    # IBKR counts durations in *trading* time (a "1 D" request
+                    # ending on a holiday returns the previous session), so the
+                    # window is not simply [end - duration, end].  Continue from
+                    # the earliest bar actually received: no gaps, whatever the
+                    # server does with the duration.
+                    cursor_ms = (
+                        earliest_ms if earliest_ms < cursor_ms else cursor_ms - span_s * 1000
+                    )
+                    if earliest_ms <= lower_ms:
+                        break  # data now reaches back past the requested start
+
                 if since_ms is None and collected >= requested_limit:
+                    break
+                if requests >= 20_000:
+                    logger.warning("%s %s: giving up after %d requests.", pair, timeframe, requests)
                     break
                 if empty_run >= max_empty:
                     logger.debug(
@@ -2442,7 +2467,35 @@ class Interactivebrokersforex(Foreignexchange):
                 df = df.iloc[:-1].copy()
 
         logger.debug("IBKR %s %s: %d bars in %d request(s).", pair, timeframe, len(df), requests)
+        self._report_gaps(pair, timeframe, df, tf_ms)
         return df[columns].reset_index(drop=True)
+
+    def _report_gaps(self, pair: str, timeframe: str, df: pd.DataFrame, tf_ms: int) -> None:
+        """Log gaps longer than 3 candles that are not the weekend closure.
+
+        Such gaps are usually holidays or IBKR data holes; Freqtrade fills them
+        with flat zero-volume candles."""
+        if len(df) < 2 or tf_ms >= 86_400_000:
+            return
+        stamps = [self._datetime_to_ms(d) for d in df["date"]]
+        unexpected: list[tuple[int, int]] = []
+        for prev, nxt in pairwise(stamps):
+            if (
+                nxt - prev > 3 * tf_ms
+                and self._market_state_at(self._ms_to_datetime(prev + tf_ms))[0]
+            ):
+                unexpected.append((prev, nxt))
+        if unexpected:
+            longest = max(unexpected, key=lambda g: g[1] - g[0])
+            logger.info(
+                "IBKR %s %s: %d gap(s) inside market hours (holidays or missing IBKR data); "
+                "longest %.1fh from %s.",
+                pair,
+                timeframe,
+                len(unexpected),
+                (longest[1] - longest[0]) / 3_600_000,
+                self._ms_to_datetime(longest[0]).strftime("%Y-%m-%d %H:%M UTC"),
+            )
 
     # ------------------------------------------------------------------
     # Trades (public prints — limited on IBKR FX)
