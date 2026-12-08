@@ -16,7 +16,7 @@ It stays in sync with upstream Freqtrade and allows **all your existing strategi
 |-------------------------|------------------|--------------|--------------------|
 | **Crypto**              | ✅               | ✅           | ✅                 |
 | **Stocks**              | ✅               | ✅           | ❌ *(Untested)*    |
-| **Forex**               | ❌ *(Limited)*   | ✅           | ❌ *(Untested)*    |
+| **Forex**               | ✅ *(Fixed)*     | ✅           | ❌ *(Untested)*    |
 | **Immortality coin**    | ❌ *(Untested)*  | ✅           | ✅                 |
 
 > ⚠️ **Live trading for Stocks and Forex has not been tested. Proceed with caution.**
